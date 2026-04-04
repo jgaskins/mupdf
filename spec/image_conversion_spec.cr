@@ -2,7 +2,7 @@ require "./spec_helper"
 require "file_utils"
 
 describe MuPDF::ImageConverter do
-  converter = MuPDF::ImageConverter.new(version: "1.27.1")
+  converter = MuPDF::ImageConverter.new
 
   it "converts a PDF to a PNG" do
     converter.convert_to_png(Fixtures.basic_text_path, "output.png", dpi: 150.0)

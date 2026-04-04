@@ -10,10 +10,38 @@ module MuPDF
     # PDF defaults to 72 DPI
     private PDF_DEFAULT_DPI = 72_f64
 
-    getter version : String
+    @@version : String? = nil
+    @@version_mutex = Mutex.new
 
-    def initialize(@version)
-      @context = LibMuPDF.fz_new_context(nil, nil, 256 * 1024 * 1024, @version)
+    def self.version : String
+      @@version_mutex.synchronize { @@version ||= detect_version }
+    end
+
+    private def self.detect_version : String
+      r, w = IO.pipe
+      saved_stderr = STDERR.dup
+      begin
+        STDERR.reopen(w)
+        LibMuPDF.fz_new_context(nil, nil, 256 * 1024 * 1024, "version_detection_probe")
+        STDERR.flush
+      ensure
+        STDERR.reopen(saved_stderr)
+        saved_stderr.close
+        w.close
+      end
+
+      output = r.gets_to_end
+      r.close
+
+      if match = output.match(/and library \(([^)]+)\) versions/)
+        match[1]
+      else
+        raise Error.new("Could not detect MuPDF library version")
+      end
+    end
+
+    def initialize(version : String = self.class.version)
+      @context = LibMuPDF.fz_new_context(nil, nil, 256 * 1024 * 1024, version)
       raise Error.new("Failed to create MuPDF context") if @context.null?
       LibMuPDF.fz_register_document_handlers(@context)
     end
