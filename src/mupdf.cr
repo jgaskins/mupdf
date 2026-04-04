@@ -29,10 +29,68 @@ module MuPDF
       end
     end
 
+    # Convert all `pages` in the PDF document at `pdf_path` to images in the directory at `output_path`.
+    #
+    # ```
+    # FileUtils.mkdir_p "pdf_images"
+    #
+    # # Convert all pages
+    # MuPDF.convert_pages "doc.pdf", "pdf_images"
+    #
+    # # Convert the first 10 pages
+    # MuPDF.convert_pages "doc.pdf", "pdf_images", pages: 0...10
+    # ```
+    def convert_to_pngs(
+      pdf_path : String | Path,
+      output_path : String | Path,
+      pages : Range(Int32?, Int32?) = ..,
+      dpi : Float32 = 150.0,
+    ) : Array(String)
+      doc = LibMuPDF.fz_open_document(@context, pdf_path.to_s)
+      raise Error.new("Failed to open PDF") if doc.null?
+
+      scale = dpi / PDF_DEFAULT_DPI
+      matrix = LibMuPDF::FzMatrix.new(
+        a: scale, b: 0.0, c: 0.0,
+        d: scale, e: 0.0, f: 0.0,
+      )
+      cs = LibMuPDF.fz_device_rgb(@context)
+      paths = [] of String
+
+      begin
+        page_count = LibMuPDF.fz_count_pages(@context, doc)
+        first = pages.begin || 0
+        last = pages.end || (page_count - 1)
+        last -= 1 if pages.exclusive?
+
+        first.upto(last) do |i|
+          page = LibMuPDF.fz_load_page(@context, doc, i)
+
+          begin
+            pixmap = LibMuPDF.fz_new_pixmap_from_page(@context, page, matrix, cs, 0)
+
+            begin
+              page_path = File.join(output_path.to_s, "page_#{i}.png")
+              LibMuPDF.fz_save_pixmap_as_png(@context, pixmap, page_path)
+              paths << page_path
+            ensure
+              LibMuPDF.fz_drop_pixmap(@context, pixmap)
+            end
+          ensure
+            LibMuPDF.fz_drop_page(@context, page)
+          end
+        end
+      ensure
+        LibMuPDF.fz_drop_document(@context, doc)
+      end
+
+      paths
+    end
+
     def convert_to_png(
       pdf_path : String,
       output_path : String,
-      page_num : Int32 = 0,
+      page page_num : Int32 = 0,
       dpi : Float32 = 150.0,
     )
       doc = LibMuPDF.fz_open_document(@context, pdf_path)

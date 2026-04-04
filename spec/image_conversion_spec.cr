@@ -1,4 +1,5 @@
 require "./spec_helper"
+require "file_utils"
 
 describe MuPDF::ImageConverter do
   converter = MuPDF::ImageConverter.new(version: "1.27.1")
@@ -14,24 +15,33 @@ describe MuPDF::ImageConverter do
 
   it "converts all pages of a PDF to PNGs" do
     pdf_path = Fixtures.sample_report_path
-    count = converter.page_count(pdf_path)
-    output_files = [] of String
+    output_dir = File.tempname("mupdf_spec")
+    Dir.mkdir(output_dir)
 
-    count.should eq 10
+    paths = converter.convert_to_pngs(pdf_path, output_dir, dpi: 150.0)
 
-    count.times do |i|
-      output_path = "output_page_#{i}.png"
-      output_files << output_path
-      converter.convert_to_png(pdf_path, output_path, page_num: i, dpi: 150.0)
-    end
-
-    output_files.each do |path|
+    paths.size.should eq 10
+    paths.each do |path|
       File.exists?(path).should be_true
       File.size(path).should be > 0
     end
   ensure
-    if output_files
-      output_files.each &->File.delete?(String)
+    FileUtils.rm_rf(output_dir) if output_dir
+  end
+
+  it "converts a range of pages to PNGs" do
+    pdf_path = Fixtures.sample_report_path
+    output_dir = File.tempname("mupdf_spec")
+    Dir.mkdir(output_dir)
+
+    paths = converter.convert_to_pngs(pdf_path, output_dir, pages: 0...3, dpi: 150.0)
+
+    paths.size.should eq 3
+    paths.each do |path|
+      File.exists?(path).should be_true
+      File.size(path).should be > 0
     end
+  ensure
+    FileUtils.rm_rf(output_dir) if output_dir
   end
 end
